@@ -1,9 +1,105 @@
-# UCCBEmbedded
-Software for USBCanConverterBasic(UCCB) writen for STM32F042C6 mcu, see [ucandevices](https://ucandevices.github.io/uccb.html) web page for full info.
-# Build and run
-Source code is pure C. Project can be imported direclty to free vesrion of Atollic TrueSTUDIO for ARM 5.5.1. 
-Drivers for CAN and USB layer were generated in stm32CubeMX.
-# Hardware
-Hardware is open source. See [CCBPCB](https://github.com/UsbCANConverter-UCCbasic/UCCBPCB) project for souces.
-# Bootloader
-STM32 have embedded DFU bootloader, for more info see st.com
+# USB CAN Converter (UCCB) – firmware
+
+[![Product page](https://img.shields.io/badge/docs-ucandevices.github.io-1f6feb)](https://ucandevices.github.io/uccb.html)
+[![Tindie](https://img.shields.io/badge/Tindie-uCAN_store-fb5b1b?logo=tindie&logoColor=white)](https://www.tindie.com/stores/lll7/)
+[![Latest release](https://img.shields.io/github/v/release/UsbCANConverter-UCCbasic/UCCBEmbedded)](https://github.com/UsbCANConverter-UCCbasic/UCCBEmbedded/releases)
+
+> **Open source CAN bus to USB dongle. SLCAN (LAWICEL / USBtin) protocol over a virtual COM port – works with Linux SocketCAN, python-can, SavvyCAN, Wireshark and most CAN tools.**
+
+<p align="center">
+  <img src="https://ucandevices.github.io/img/products/uccb.webp" alt="USB CAN Converter (UCCB) dongle" width="55%">
+</p>
+
+The **USB CAN Converter Basic (UCCB)** is a tiny (27 × 15 mm) STM32F042 board that connects a classic CAN 2.0 bus to a PC over USB, or to a Raspberry Pi / microcontroller over its side UART port.
+This repository holds the **SLCAN firmware**. Hardware, alternative firmware and PC tools live in the sibling repos listed below.
+
+## Features
+
+- CAN 2.0A / 2.0B: standard and extended frames, RTR
+- Bit rates from 60 kbit/s up to 1 Mbit/s
+- Listen-only (silent) and loopback modes
+- Up to 28 hardware acceptance filters
+- Selectable 120 Ω termination (jumper)
+- Two host ports: USB virtual COM port and a 115200 baud UART with Raspberry Pi compatible pinout
+- USB DFU bootloader: update the firmware with no programmer
+- Alternative **gs_usb** firmware for native Linux SocketCAN: [UCCB_GS_Embedded](https://github.com/UsbCANConverter-UCCbasic/UCCB_GS_Embedded)
+- Fully open: KiCad hardware in [UCCBPCB](https://github.com/UsbCANConverter-UCCbasic/UCCBPCB)
+
+## Where to get it
+
+See the [product page](https://ucandevices.github.io/uccb.html) and [where to buy](https://ucandevices.github.io/buy.html).
+Need a custom variant or a small batch? Write to devices.ucan@gmail.com.
+
+## Quick start
+
+1. Plug the UCCB into USB. It shows up as a virtual COM port (`/dev/ttyACM0` on Linux, `COMx` on Windows).
+2. Send ASCII commands ending with CR (`\r`): `S6` sets 500 kbit/s, `O` opens the channel, `C` closes it.
+
+### Linux SocketCAN
+
+```bash
+sudo slcand -o -s6 -t hw -S 3000000 /dev/ttyACM0 slcan0
+sudo ip link set slcan0 up
+candump slcan0
+```
+
+### python-can
+
+```python
+import can
+bus = can.Bus(interface="slcan", channel="/dev/ttyACM0", bitrate=500000)   # COM3 on Windows
+bus.send(can.Message(arbitration_id=0x123, data=[1, 2, 3], is_extended_id=False))
+for msg in bus:
+    print(msg)
+```
+
+### GUI tools
+
+- [SavvyCAN](https://www.savvycan.com/) – choose the *LAWICEL / SLCAN* serial connection
+- [uCCBViewer](https://github.com/UsbCANConverter-UCCbasic/uCCBViewer) – our Java viewer for sending, filtering and logging frames
+- Any USBtin-compatible tool works too, e.g. [USBtinViewer](https://www.fischl.de/usbtin/)
+
+Video tutorials: [UCCB tutorial](https://www.youtube.com/watch?v=8FbeczZ1ydo) · [can-utils / SocketCAN](https://www.youtube.com/watch?v=rMLax1DJBog) · [YouTube channel](https://www.youtube.com/@ucandevices9847)
+
+## SLCAN commands
+
+| Command | Meaning |
+|---|---|
+| `O` / `C` | Open / close the CAN channel |
+| `L` / `l` | Open in listen-only / loopback mode |
+| `S3`…`S8` | 100k, 125k, 250k, 500k, 800k, 1M bit/s |
+| `tiiildd…` | Send a standard frame (11-bit id `iii`, length `l`, data `dd`) |
+| `Tiiiiiiiildd…` | Send an extended frame (29-bit id) |
+| `riiil` / `Riiiiiiiil` | Send a standard / extended RTR frame |
+| `M…` | Set an acceptance filter (see the [product page](https://ucandevices.github.io/uccb.html) for the format) |
+| `V` / `v` / `N` | Hardware version / firmware version / serial number |
+| `F` | Read the CAN controller status flags |
+
+Full description with filter examples: [ucandevices.github.io/uccb.html](https://ucandevices.github.io/uccb.html). Implementation: [`Src/slcan`](Src/slcan).
+
+## Firmware update (USB DFU)
+
+1. Download the `.hex` / `.bin` from [Releases](https://github.com/UsbCANConverter-UCCbasic/UCCBEmbedded/releases).
+2. Put the board in DFU mode as described on the [product page](https://ucandevices.github.io/uccb.html#tools).
+3. Flash it with [STM32CubeProgrammer](https://www.st.com/en/development-tools/stm32cubeprog.html) over the USB connection.
+
+## Building
+
+The firmware is plain C for the STM32F042C6, with the CAN and USB layers generated by STM32CubeMX ([`UCCBEmbedded.ioc`](UCCBEmbedded.ioc)).
+It was written in Atollic TrueSTUDIO, which ST has replaced with [STM32CubeIDE](https://www.st.com/en/development-tools/stm32cubeide.html); CubeIDE imports TrueSTUDIO projects directly (*File → Import → Atollic TrueSTUDIO Project*).
+
+## Related repositories
+
+| Repository | Contents |
+|---|---|
+| [UCCBPCB](https://github.com/UsbCANConverter-UCCbasic/UCCBPCB) | KiCad hardware |
+| [UCCB_GS_Embedded](https://github.com/UsbCANConverter-UCCbasic/UCCB_GS_Embedded) | gs_usb (candleLight) firmware for native SocketCAN |
+| [uCCBViewer](https://github.com/UsbCANConverter-UCCbasic/uCCBViewer) | PC viewer |
+| [uCCB-mPICe](https://github.com/UsbCANConverter-UCCbasic/uCCB-mPICe) | UCCB in mini PCIe form factor |
+| [uCCLibC](https://github.com/UsbCANConverter-UCCbasic/uCCLibC) / [uCCBlib](https://github.com/UsbCANConverter-UCCbasic/uCCBlib) | C++ and Java libraries |
+
+Other uCAN devices – CAN FD, LIN and SENT converters: [github.com/ucandevices](https://github.com/ucandevices) · [ucandevices.github.io](https://ucandevices.github.io/)
+
+## License
+
+See [LICENSE](LICENSE).
